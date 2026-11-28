@@ -723,21 +723,14 @@ body.flash .cover::after { content:""; position:absolute; inset:0; z-index:70;
   }
   function staffStep() {
     if (staffIdx >= staffNotes.length) {
-      staffT = window.setTimeout(function () {
-        staffReset();
-        staffT = window.setTimeout(staffStep, 1200);
-      }, 200);
       return;
     }
     var n = staffNotes[staffIdx];
     n.classList.add('on');
     if (staffIdx === 2 && slurEl) slurEl.style.strokeDashoffset = '0';
-    var f = parseFloat(n.getAttribute('data-f'));
-    if (audioReady) {
-      tone(f, .5, .12);
-      n.classList.add('play');
-      (function (el) { window.setTimeout(function () { el.classList.remove('play'); }, 220); })(n);
-    }
+    n.classList.add('play');
+    (function (el) { window.setTimeout(function () { el.classList.remove('play'); }, 220); })(n);
+    if (audioReady) tone(parseFloat(n.getAttribute('data-f')), .5, .12);
     staffIdx++;
     staffT = window.setTimeout(staffStep, 430);
   }
@@ -759,7 +752,6 @@ body.flash .cover::after { content:""; position:absolute; inset:0; z-index:70;
   cover.addEventListener('pointerdown', unlockAudio);
   window.addEventListener('keydown', unlockAudio);
   slurHide();
-  window.setTimeout(startStaff, 2300);
 
   // ---- 样张卡拖动 ----
   var spec = document.querySelector('.spec');
