@@ -458,8 +458,10 @@ body.flash .cover::after { content:""; position:absolute; inset:0; z-index:70;
   .mast h1 { font-size:min(14vw, 62px); }
   .kick, .sub { font-size:9px; letter-spacing:.24em; }
   .sub { font-size:8px; line-height:1.7; letter-spacing:.16em; }
-  .spec, .vert, .bigword, .big01, .micro, .lvert, .deco, .scope, .barcode,
+  .spec, .vert, .bigword, .big01, .micro, .lvert, .deco, .barcode,
   .score { display:none; }
+  .scope { left:6%; right:6%; top:19%; height:120px; }
+  .scope .edge, .scope .readout { display:none; }
   .staffroll { left:5%; bottom:8.5%; width:64%; padding:7px 9px;
     background:rgba(26,11,51,.62); border-radius:3px; }
   .lines { left:8%; top:40%; width:84%; }
@@ -625,13 +627,19 @@ body.flash .cover::after { content:""; position:absolute; inset:0; z-index:70;
     } catch (e) { frameEl = null; return -1; }
   }
 
-  cover.addEventListener('mousemove', function (e) {
+  function pointMove(e) {
     var r = cover.getBoundingClientRect();
     tx = ((e.clientX - r.left) / r.width - 0.5) * 2;
     ty = ((e.clientY - r.top) / r.height - 0.5) * 2;
     tmx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
     tmy = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
-  });
+  }
+  cover.addEventListener('mousemove', pointMove);
+  // 触屏：手指滑动同样驱动波峰与视差（passive 保证页面仍可滚动）
+  cover.addEventListener('pointermove', function (e) {
+    if (e.pointerType === 'mouse') return;
+    pointMove(e);
+  }, { passive: true });
   cover.addEventListener('mouseleave', function () { tx = 0; ty = 0; });
 
   cover.addEventListener('wheel', function (e) {
