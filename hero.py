@@ -459,7 +459,9 @@ body.flash .cover::after { content:""; position:absolute; inset:0; z-index:70;
   .kick, .sub { font-size:9px; letter-spacing:.24em; }
   .sub { font-size:8px; line-height:1.7; letter-spacing:.16em; }
   .spec, .vert, .bigword, .big01, .micro, .lvert, .deco, .scope, .barcode,
-  .score, .staffroll { display:none; }
+  .score { display:none; }
+  .staffroll { left:5%; bottom:8.5%; width:64%; padding:7px 9px;
+    background:rgba(26,11,51,.62); border-radius:3px; }
   .lines { left:8%; top:40%; width:84%; }
   .lines .item { padding:8px 0 10px; gap:10px; }
   .lines .no { font-size:10px; padding-top:2px; }
@@ -471,7 +473,7 @@ body.flash .cover::after { content:""; position:absolute; inset:0; z-index:70;
   .quote .src { font-size:8px; margin-top:10px; padding-top:8px;
     letter-spacing:.2em; }
   .cbig { left:-16%; width:132%; bottom:-6%; }
-  .pole, .strings { height:74%; top:-4%; right:-8%; }
+  .pole, .strings { height:100%; top:-2%; right:-30%; }
   .foot { font-size:8px; padding:0 4%; letter-spacing:.1em; }
   .wirecut { opacity:.9; }
 }
