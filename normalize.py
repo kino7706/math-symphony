@@ -92,6 +92,37 @@ _LATEX = {
 _FRAC_RE = re.compile(r'\\frac\{([^{}]*)\}\{([^{}]*)\}')
 
 
+# 希腊字母 → 拉丁字母（小写 σ 已按求和号处理，此处不重复）
+_GREEK = {
+    'α': 'a', 'β': 'b', 'γ': 'g', 'δ': 'd', 'ε': 'e', 'ζ': 'z', 'η': 'h',
+    'θ': 't', 'ι': 'i', 'κ': 'k', 'λ': 'l', 'μ': 'm', 'ν': 'n', 'ξ': 'x',
+    'π': 'p', 'ρ': 'r', 'τ': 't', 'υ': 'u', 'φ': 'f', 'χ': 'x', 'ψ': 'y',
+    'ω': 'o',
+    'Α': 'a', 'Β': 'b', 'Γ': 'g', 'Δ': 'd', 'Ε': 'e', 'Ζ': 'z', 'Η': 'h',
+    'Θ': 't', 'Ι': 'i', 'Κ': 'k', 'Λ': 'l', 'Μ': 'm', 'Ν': 'n', 'Ξ': 'x',
+    'Π': 'p', 'Ρ': 'r', 'Σ': '∑', 'Τ': 't', 'Υ': 'u', 'Φ': 'f', 'Χ': 'x',
+    'Ψ': 'y', 'Ω': 'o',
+}
+
+
+def _paren_commas_to_mul(s):
+    """圆括号内的逗号按乘法处理，如 C(n,k) → C(n×k)；方括号与花括号不受影响。"""
+    out, stack = [], []
+    for ch in s:
+        if ch in '([{':
+            stack.append(ch)
+            out.append(ch)
+        elif ch in ')]}':
+            if stack:
+                stack.pop()
+            out.append(ch)
+        elif ch == ',' and stack and stack[-1] == '(':
+            out.append('×')
+        else:
+            out.append(ch)
+    return ''.join(out)
+
+
 def _strip_invisible(s):
     # 零宽字符、控制字符、全角空格
     return re.sub(r'[\u200b-\u200f\u202a-\u202e\ufeff\u00a0\u3000\t\r\n]', ' ', s)
@@ -153,6 +184,53 @@ def normalize_formula(raw):
             s = s.replace(k, v)
             fixes.append('LaTeX 命令 %s 已转换' % k)
 
+    # 6.5 根号：\sqrt{X}、√(X)、√X 统一转为 (X)^(1/2)
+    for _ in range(4):
+        s2 = re.sub(r'\\sqrt\{([^{}]*)\}', r'(\1)^(1/2)', s)
+        if s2 == s:
+            break
+        s = s2
+        fixes.append('根号已转为 ^(1/2)')
+    s2 = re.sub(r'√\s*\(([^()]*)\)', r'(\1)^(1/2)', s)
+    if s2 != s:
+        s = s2
+        fixes.append('根号已转为 ^(1/2)')
+    s2 = re.sub(r'√\s*(\d+(?:\.\d+)?|[a-zA-Z])', r'(\1)^(1/2)', s)
+    if s2 != s:
+        s = s2
+        fixes.append('根号已转为 ^(1/2)')
+
+    # 6.6 希腊字母 → 拉丁字母（σ 例外：已按求和号处理）
+    greek_changed = False
+    for k, v in _GREEK.items():
+        if k in s:
+            s = s.replace(k, v)
+            greek_changed = True
+    if greek_changed:
+        fixes.append('希腊字母已转为拉丁字母')
+
+    # 6.7 比较符号按等号处理，装饰性符号直接去掉
+    s2 = re.sub(r'[≤≥≠≈≦≧<>]', '=', s)
+    if s2 != s:
+        s = s2
+        fixes.append('比较符号已按等号处理')
+    s2 = re.sub(r'[!%‰°→←↔∞′″~]', '', s)
+    if s2 != s:
+        s = s2
+        fixes.append('去掉了不影响音高的装饰符号（! % ∞ → 等）')
+
+    # 6.8 空括号
+    s2 = re.sub(r'\(\s*\)', '', s)
+    if s2 != s:
+        s = s2
+        fixes.append('删除了空括号')
+
+    # 6.9 圆括号内逗号按乘法（如 C(n,k)）
+    s2 = _paren_commas_to_mul(s)
+    if s2 != s:
+        s = s2
+        fixes.append('圆括号内的逗号已按乘法处理')
+
     # 7. 同形符号
     changed = False
     for k, v in _CHAR_MAP.items():
@@ -177,6 +255,12 @@ def normalize_formula(raw):
         s = s2
         fixes.append('行列式竖线已转为矩阵方括号')
 
+    # 8.6 删除悬空运算符：A* 被当成 A× 后紧跟 = 或结尾时，× 无右操作数
+    s2 = re.sub(r'([+\-×÷^*])\s*(?==|$)', '', s)
+    if s2 != s:
+        s = s2
+        fixes.append('去掉了悬空的运算符（如 A* 里的 *）')
+
     # 9. 小写化字母（变量 a-g，大写统一成小写便于映射）
     s2 = re.sub(r'[A-G]', lambda m: m.group(0).lower(), s)
     if s2 != s:
@@ -196,6 +280,9 @@ def normalize_formula(raw):
             "公式中含有无法识别的字符：%s。可用的符号为 + − × ÷ ^ = ( ) [ ] { } ; , | ∑ 和数字、字母 a-g。"
             % ' '.join('"%s"' % c for c in bad)
         )
+
+    if not s.strip():
+        raise ValueError('公式为空，请输入例如 a + b × c 这样的表达式。')
 
     return s, fixes
 

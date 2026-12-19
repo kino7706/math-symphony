@@ -111,15 +111,18 @@ class Parser:
                 return node
 
     def _parse_exponent(self, d):
-        if self.peek()[0] == 'lp':
+        k = self.peek()[0]
+        if k in ('lp', 'lc'):
             save = self.i
+            close = 'rp' if k == 'lp' else 'rc'
             self.i += 1
             e = self.parse_expr(d + 2)
-            if self.peek()[0] == 'rp':
+            if self.peek()[0] == close:
                 self.i += 1
                 if (e[0] == 'bin' and e[2] == '÷'
                         and e[3][0] == 'num' and e[4][0] == 'num'):
                     return ('num', d + 1, e[3][2] / e[4][2])
+                return e
             self.i = save
         return self.parse_factor(d + 1)
 

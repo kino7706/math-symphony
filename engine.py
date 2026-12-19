@@ -135,8 +135,13 @@ def render_tree(tree, S=0, depth=0):
     if t == 'pow':
         base, exp = tree[2], tree[3]
         base_ev, Sb = render_tree(base, S, depth)
+        sign = 1
+        if exp[0] == 'neg':
+            # 负指数（如 a^-1）按反向八度位移处理
+            sign = -1
+            exp = exp[2]
         if exp[0] == 'num':
-            k = -1 if exp[2] == 0.5 else min(exp[2], 1)
+            k = (-1 if exp[2] == 0.5 else min(exp[2], 1)) * sign
             _, S2 = render_tree(exp, Sb + 12 * k, depth + 1)
         else:
             _, S2 = render_tree(exp, Sb, depth + 1)
