@@ -51,7 +51,17 @@ def render_tree(tree, S=0, depth=0):
         if skip_note:
             return [{'type': 'rest', 'duration': 0.1}], S
         note_map = {'a': 60, 'b': 62, 'c': 64, 'd': 65, 'e': 67, 'f': 69, 'g': 71}
-        midi = note_map.get(v.lower(), 60) + S - 12 * d
+        lv = v.lower()
+        if lv in note_map:
+            base = note_map[lv]
+        elif 'a' <= lv <= 'z':
+            # a-z 依次对应自然音阶，超出 g 的字母进入下一组音阶
+            _scale = (0, 2, 4, 5, 7, 9, 11)
+            idx = ord(lv) - ord('a')
+            base = 60 + 12 * (idx // 7) + _scale[idx % 7]
+        else:
+            base = 60
+        midi = base + S - 12 * d
         return [{'type': 'note', 'midi': midi, 'duration': 0.22}], S
 
     if t == 'rest':

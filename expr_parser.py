@@ -90,9 +90,9 @@ class Parser:
                 self.i += 1
                 node = ('bin', d, '×' if k == 'mul' else '÷',
                         node, self.parse_power(d))
-            elif (k in ('num', 'lp', 'lb', 'lc', 'sum')
+            elif (k in ('num', 'lp', 'lb', 'lc', 'sum', 'let')
                   or (k == 'bar' and self.det_depth == 0)):
-                # 隐式乘法（行列式内部的 | 是闭口，除外）
+                # 隐式乘法（行列式内部的 | 是闭口，除外）；2n、n(n+1) 均按乘法处理
                 node = ('bin', d, '×', node, self.parse_power(d))
             else:
                 return node

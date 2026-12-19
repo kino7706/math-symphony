@@ -31,6 +31,7 @@ ep = load('expr_parser', 'expr_parser.py')
 eng = load('engine', 'engine.py')
 syn = load('synth', 'synth.py')
 hero = load('hero', 'hero.py')
+nm = load('normalize', 'normalize.py')
 
 st.set_page_config(page_title="数理交响", page_icon="🎵", layout="wide")
 
@@ -301,7 +302,7 @@ with tab_gen:
                 value="[1, 2; 3, 4] + ∑(x^2)",
                 help="支持矩阵、求和、微积分、函数嵌套",
             )
-            st.caption("支持矩阵 `[1,2;3,4]`、求和 `∑(x^2)`、分式、幂与嵌套函数。")
+            st.caption("支持矩阵 `[1,2;3,4]`、求和 `∑(x^2)`、分式、幂与嵌套函数。全角符号、`−`、`·`、`Σ`、`**`、`\\frac{}{}` 会自动纠正。")
 
         with st.container(border=True):
             st.markdown('<p class="k"><b>02</b>INSTRUMENT</p>', unsafe_allow_html=True)
@@ -352,7 +353,11 @@ with tab_gen:
         st.warning("请先输入一个公式，例如 \\frac{1}{n^2}。")
     elif generate:
         try:
-            ast_parts = ep.parse(formula)
+            formula_clean, fixes = nm.normalize_formula(formula)
+            if fixes:
+                st.markdown(nm.render_html(formula, formula_clean, fixes),
+                            unsafe_allow_html=True)
+            ast_parts = ep.parse(formula_clean)
             events, S = [], 0
             for part in ast_parts:
                 for st_node in part:
