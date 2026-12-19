@@ -144,6 +144,12 @@ class Parser:
 
     def parse_factor(self, d):
         k, v = self.peek()
+        if k == 'op':
+            # 一元正负号：-(a-3) 中的负号不是两个数相减
+            self.i += 1
+            if v == '+':
+                return self.parse_factor(d)
+            return ('neg', d, self.parse_factor(d))
         if k == 'num':
             self.i += 1
             return ('num', d, float(v))

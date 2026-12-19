@@ -114,6 +114,13 @@ def render_tree(tree, S=0, depth=0):
                 e['legato'] = True
         return body_ev, S
 
+    if t == 'neg':
+        ev, S2 = render_tree(tree[2], S, depth)
+        for e in ev:
+            if e['type'] == 'note':
+                e['volume'] = 0.45
+        return ev, S2
+
     if t == 'bin':
         op, left, right = tree[2], tree[3], tree[4]
         volume = OP_VOLUME.get(op, 0.6)

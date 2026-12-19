@@ -168,6 +168,15 @@ def normalize_formula(raw):
         s = s2
         fixes.append('** 已转为 ^')
 
+    # 8.5 行列式竖线 |a,b;c,d| → 矩阵写法 [a,b;c,d]（仅当内含逗号或分号）
+    det_re = re.compile(r'\|([^|]*[;,][^|]*)\|')
+    for _ in range(3):
+        s2 = det_re.sub(r'[\1]', s)
+        if s2 == s:
+            break
+        s = s2
+        fixes.append('行列式竖线已转为矩阵方括号')
+
     # 9. 小写化字母（变量 a-g，大写统一成小写便于映射）
     s2 = re.sub(r'[A-G]', lambda m: m.group(0).lower(), s)
     if s2 != s:
