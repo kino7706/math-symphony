@@ -87,6 +87,14 @@ class Parser:
         while True:
             k, _ = self.peek()
             if k in ('mul', 'div'):
+                # A* 这类后缀星号（后面紧跟 = 、右括号或结尾）表示伴随符号，
+                # 不是乘法，单独标记以便和 A 区分
+                val = self.toks[self.i][1]
+                nxt = self.toks[self.i + 1][0] if self.i + 1 < len(self.toks) else None
+                if k == 'mul' and val == '*' and nxt in (None, 'eq', 'rp', 'rb', 'rc', 'semi', 'comma', 'bar'):
+                    self.i += 1
+                    node = ('star', d, node)
+                    continue
                 self.i += 1
                 node = ('bin', d, '×' if k == 'mul' else '÷',
                         node, self.parse_power(d))

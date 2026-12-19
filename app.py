@@ -266,6 +266,58 @@ if os.path.exists(os.path.join(HERE, 'assets', 'layers', 'cloud_big.png')):
 else:
     st.title("数理交响")
 
+def _concat_wav(chunks):
+    """把多段 WAV 字节流首尾拼接成一段（要求采样参数一致）。"""
+    chunks = [c for c in chunks if c]
+    if not chunks:
+        return b''
+    if len(chunks) == 1:
+        return chunks[0]
+    out = io.BytesIO()
+    with wave.open(io.BytesIO(chunks[0]), 'rb') as w0:
+        params = w0.getparams()
+    with wave.open(out, 'wb') as wo:
+        wo.setparams(params)
+        for c in chunks:
+            with wave.open(io.BytesIO(c), 'rb') as wi:
+                wo.writeframes(wi.readframes(wi.getnframes()))
+    return out.getvalue()
+
+
+def _finalize_result(events, stats, fx, audio_bytes, label, swing_v,
+                     delay_v, chorus_v):
+    """把合并后的事件序列写入 session_state，供结果区渲染。"""
+    seq, t_cur = [], 0.0
+    for e in events:
+        if e['type'] == 'note':
+            seq.append({
+                'midi': int(e['midi']),
+                'start': round(t_cur, 3),
+                'dur': round(float(e.get('duration', 0.2)), 3),
+            })
+        t_cur += float(e.get('duration', 0.2))
+
+    st.session_state['result'] = {
+        'wav': audio_bytes,
+        'svg': waveform_svg(audio_bytes),
+        'stats': stats,
+        'fx': fx,
+        'notes': len([e for e in events if e['type'] == 'note']),
+        'rests': len([e for e in events if e['type'] == 'rest']),
+        'duration': sum(e.get('duration', 0) for e in events),
+        'instrument': label,
+        'swing': swing_v,
+        'delay': delay_v,
+        'chorus': chorus_v,
+        'seq': seq,
+    }
+    try:
+        with open(os.path.join(HERE, "output.wav"), "wb") as f:
+            f.write(audio_bytes)
+    except OSError:
+        pass
+
+
 INSTR_LABELS = {
     'piano': '钢琴 Piano',
     'harp':  '竖琴 Harp',
@@ -303,6 +355,49 @@ with tab_gen:
                 help="支持矩阵、求和、微积分、函数嵌套",
             )
             st.caption("支持矩阵 `[1,2;3,4]`、求和 `∑(x^2)`、分式、幂与嵌套函数。全角符号、`−`、`·`、`Σ`、`**`、`\\frac{}{}` 会自动纠正。")
+
+            mt_mode = st.toggle("多轨模式", value=False,
+                                help="多行公式按顺序演奏，每轨可独立设置乐器与倍速")
+            tracks = []
+            if mt_mode:
+                if 'mt_count' not in st.session_state:
+                    st.session_state['mt_count'] = 2
+                mc1, mc2 = st.columns(2)
+                with mc1:
+                    if st.button("＋ 添加一轨", use_container_width=True):
+                        if st.session_state['mt_count'] < 4:
+                            st.session_state['mt_count'] += 1
+                with mc2:
+                    if st.button("－ 删除一轨", use_container_width=True):
+                        if st.session_state['mt_count'] > 1:
+                            st.session_state['mt_count'] -= 1
+
+                defaults = [
+                    '[a, b, c; d, e, f] + ∑(g^2)',
+                    '∑ᵢ₌₁ⁿ i² = n(n+1)(2n+1)/6',
+                    '-(a-3)(a+1)=0',
+                    '(a + b) × (c - d) + e ÷ f',
+                ]
+                st.caption("每轨的乐器与倍速独立生效；调式、和弦与效果为全局设置。")
+                for i in range(st.session_state['mt_count']):
+                    with st.container(border=True):
+                        st.markdown('<p class="k"><b>TRACK %d</b></p>' % (i + 1),
+                                    unsafe_allow_html=True)
+                        f_i = st.text_input(
+                            "公式", value=defaults[i % len(defaults)],
+                            key="mt_f%d" % i, label_visibility="collapsed")
+                        tc1, tc2 = st.columns([1.2, 1])
+                        with tc1:
+                            ins_i = st.selectbox(
+                                "乐器", options=list(INSTR_LABELS.keys()),
+                                format_func=lambda x: INSTR_LABELS[x],
+                                key="mt_i%d" % i, label_visibility="collapsed")
+                        with tc2:
+                            den_i = st.slider(
+                                "倍速", 0.5, 1.8, 1.0, 0.1,
+                                key="mt_d%d" % i, label_visibility="collapsed")
+                    tracks.append({'formula': f_i, 'instrument': ins_i,
+                                   'density': den_i})
 
         with st.container(border=True):
             st.markdown('<p class="k"><b>02</b>INSTRUMENT</p>', unsafe_allow_html=True)
@@ -349,7 +444,105 @@ with tab_gen:
         generate = st.button("生成音频", type="primary", use_container_width=True)
 
     # ── 生成逻辑 ────────────────────────────────────────────────
-    if generate and not formula.strip():
+    if generate and mt_mode and not any(t['formula'].strip() for t in tracks):
+        st.warning("多轨模式下请至少填写一轨公式。")
+    elif generate and mt_mode:
+        try:
+            wav_parts, all_events, stat_list = [], [], []
+            for tr in tracks:
+                f_txt = tr['formula'].strip()
+                if not f_txt:
+                    continue
+                fc, fixes = nm.normalize_formula(f_txt)
+                if fixes:
+                    st.markdown(nm.render_html(f_txt, fc, fixes),
+                                unsafe_allow_html=True)
+                parts_ast = ep.parse(fc)
+                ev, S = [], 0
+                for part in parts_ast:
+                    for node in part:
+                        e_i, S = eng.render_tree(node, S)
+                        ev.extend(e_i)
+
+                dens = float(tr['density'])
+                if dens != 1.0:
+                    for e in ev:
+                        if e['type'] == 'note':
+                            e['duration'] = max(0.06, e['duration'] * dens)
+                        elif e['type'] == 'rest':
+                            e['duration'] = max(0.03, e['duration'] * dens)
+
+                if auto_keys and scale_name is not None:
+                    root_map = {'C': 60, 'C#': 61, 'D': 62, 'D#': 63, 'E': 64,
+                                'F': 65, 'F#': 66, 'G': 67, 'G#': 68, 'A': 69,
+                                'A#': 70, 'B': 71}
+                    root = root_map.get(root_note, 60)
+                    for e in ev:
+                        if e['type'] == 'note':
+                            e['midi'] = eng.quantize_midi(e['midi'], root, scale_name)
+
+                if chord_mode:
+                    ce = []
+                    for e in ev:
+                        if e['type'] == 'note':
+                            ce.append(e)
+                            for interval, vol_mult in [(4, 0.7), (7, 0.6)]:
+                                ne = dict(e)
+                                ne['midi'] = e['midi'] + interval + harmony_shift * 12
+                                ne['volume'] = e.get('volume', 1.0) * vol_mult
+                                ce.append(ne)
+                        else:
+                            ce.append(e)
+                    ev = ce
+
+                total_i = sum(e.get('duration', 0) for e in ev)
+                if total_i > 24:
+                    kept, acc = [], 0.0
+                    for e in ev:
+                        if acc >= 24:
+                            break
+                        kept.append(e)
+                        acc += e.get('duration', 0)
+                    ev = kept
+
+                st_i = eng.merge_structure_stats([
+                    eng.analyze_structure(node)
+                    for part in parts_ast for node in part
+                ])
+                fx_i = eng.structure_to_effects(st_i)
+                stat_list.append(st_i)
+
+                with st.spinner("正在合成第 %d 轨…" % (len(wav_parts) + 1)):
+                    wav_i = syn.synth_events_to_wav_bytes(
+                        ev,
+                        instrument=tr['instrument'],
+                        swing=swing,
+                        delay_on=delay_on,
+                        chorus_on=chorus_on,
+                        delay_feedback=fx_i['delay_feedback'],
+                        delay_wet=fx_i['delay_wet'],
+                        delay_time=fx_i['delay_time'],
+                        compress_ratio=fx_i['compress_ratio'],
+                        chorus_voices=fx_i['chorus_voices'],
+                    )
+                wav_parts.append(wav_i.getvalue())
+                all_events.extend(ev)
+
+            if not wav_parts:
+                st.warning("没有可演奏的内容。")
+            else:
+                audio_bytes = _concat_wav(wav_parts)
+                stats = eng.merge_structure_stats(stat_list)
+                fx = eng.structure_to_effects(stats)
+                _finalize_result(all_events, stats, fx, audio_bytes,
+                                 "多轨", swing, delay_on, chorus_on)
+        except Exception as exc:
+            st.session_state['result'] = None
+            st.error(f"生成失败：{exc}")
+            import traceback
+            with st.expander("错误详情"):
+                st.code(traceback.format_exc())
+    elif generate and not formula.strip():
         st.warning("请先输入一个公式，例如 \\frac{1}{n^2}。")
     elif generate:
         try:

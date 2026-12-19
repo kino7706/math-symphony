@@ -114,6 +114,15 @@ def render_tree(tree, S=0, depth=0):
                 e['legato'] = True
         return body_ev, S
 
+    if t == 'star':
+        # 伴随符号 A*：音高上移 2 个半音，与 A 区分
+        ev, S2 = render_tree(tree[2], S, depth)
+        for e in ev:
+            if e['type'] == 'note':
+                e['midi'] += 2
+                e['volume'] = 0.75
+        return ev, S2
+
     if t == 'neg':
         ev, S2 = render_tree(tree[2], S, depth)
         for e in ev:
